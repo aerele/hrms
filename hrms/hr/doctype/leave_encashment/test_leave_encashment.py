@@ -395,6 +395,32 @@ class TestLeaveEncashment(HRMSTestSuite):
 		leave_encashment.reload()
 		self.assertEqual(leave_encashment.status, "Unpaid")
 
+	def test_fractional_encashment_amount_is_paid_in_full(self):
+		from hrms.overrides.employee_payment_entry import get_payment_entry_for_employee
+
+		frappe.db.set_value(
+			"Salary Structure Assignment",
+			{"employee": self.employee, "docstatus": 1},
+			"leave_encashment_amount_per_day",
+			1000.01,
+		)
+		leave_encashment = self.create_test_leave_encashment(
+			encashment_days=0.25,
+			pay_via_payment_entry=1,
+			payable_account=get_payable_account("_Test Company"),
+		)
+		self.assertEqual(leave_encashment.encashment_amount, 250)
+		leave_encashment.submit()
+
+		pe = get_payment_entry_for_employee(leave_encashment.doctype, leave_encashment.name)
+		pe.reference_no = "1"
+		pe.reference_date = getdate()
+		pe.save()
+		pe.submit()
+
+		leave_encashment.reload()
+		self.assertEqual(leave_encashment.status, "Paid")
+
 	def create_test_leave_encashment(self, **kwargs):
 		"""Helper method to create leave encashment with default values"""
 		args = {
